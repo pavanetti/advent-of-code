@@ -53,7 +53,7 @@ and prints the answer. To add a language, add a line to `RUNNERS` in `aoc` and a
 ## Why the puzzles are not in the repository
 
 The author asks people [not to redistribute](https://adventofcode.com/about) puzzle texts or
-inputs. (Seven inputs committed in 2022 are still tracked.) `./aoc fetch 2021-2026` downloads them again, slowly, and caches every page.
+inputs. `./aoc fetch 2021-2026` downloads them again, slowly, and caches every page.
 
 ## Commits
 
