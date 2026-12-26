@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Advent of Code helper. Standard library only.
+
+  ./aoc fetch 2022 8        download puzzle text (and input, with a session)
+  ./aoc fetch 2021-2026     same, for every published day of those years
+  ./aoc new   2022 8 clj    fetch, then create 2022/day08/solution.clj
+  ./aoc test  2022 8 [1|2]  run on example.txt, compare with example.expected
+  ./aoc run   2022 8 [1|2]  run on input.txt
+  ./aoc status              progress table
+
+fetch flags: --refresh  ask the site again (e.g. to get part 2 after part 1)
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+PUZZLES = ROOT / "puzzles"  # git-ignored: this content belongs to adventofcode.com
+CACHE = ROOT / ".cache"
+SITE = "https://adventofcode.com"
+DELAY = 4  # seconds between requests; the site asks automated clients to be gentle
+
+# How to run a solution. Every command receives: [part] input-file
+RUNNERS = {
+    "clj": lambda f: ["bb", "-cp", f"{f.parent}:{ROOT / 'lib/clj'}", "-m", f.stem],
+    "hs": lambda f: ["runghc", f"-i{f.parent}", str(f)],
+    "py": lambda f: ["python3", str(f)],
+    "js": lambda f: ["node", str(f)],
+    "rb": lambda f: ["ruby", str(f)],
+    "exs": lambda f: ["elixir", str(f)],
+    "go": lambda f: ["go", "run", str(f)],
+    "rs": lambda f: [str(compile_rust(f))],
+}
+
+
+def compile_rust(source):
+    CACHE.mkdir(exist_ok=True)
+    binary = CACHE / f"{source.parent.parent.name}-{source.parent.name}-{source.stem}"
+    if not binary.exists() or binary.stat().st_mtime < source.stat().st_mtime:
+        subprocess.run(["rustc", "-O", "-o", str(binary), str(source)], check=True)
+    return binary
+
+
+# --- puzzle text -----------------------------------------------------------
+
+class PuzzleParser(HTMLParser):
+    """Turn the <article class="day-desc"> blocks of a day into Markdown."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.pre, self.hrefs = [], None, []
+        self.article = self.code = False
+        self.examples = []        # text of every <pre> block
+        self.answers = [None, None]  # last <code><em>..</em></code> of each part
+        self.part = -1
+        self.em, self.em_text = False, ""
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "article":
+            self.article, self.part = True, self.part + 1
+        if not self.article:
+            return
+        if tag == "pre":
+            self.pre = ""
+        elif self.pre is not None:
+            return
+        elif tag == "h2":
+            self.out.append("\n## ")
+        elif tag == "p":
+            self.out.append("\n")
+        elif tag == "li":
+            self.out.append("- ")
+        elif tag == "ul":
+            self.out.append("\n")
+        elif tag == "code":
+            self.code = True
+            self.out.append("`")
+        elif tag == "em":
+            self.em, self.em_text = True, ""
+            if not self.code:
+                self.out.append("**")
+        elif tag == "a":
+            href = attrs.get("href", "")
+            self.hrefs.append(SITE + href if href.startswith("/") else href)
+            self.out.append("[")
+
+    def handle_endtag(self, tag):
+        if not self.article:
+            return
+        if tag == "article":
+            self.article = False
+        elif tag == "pre":
+            self.examples.append(self.pre)
+            self.out.append(f"\n```\n{self.pre.rstrip(chr(10))}\n```\n")
+            self.pre = None
+        elif self.pre is not None:
+            return
+        elif tag in ("h2", "p", "li"):
+            self.out.append("\n")
+        elif tag == "code":
+            self.code = False
+            self.out.append("`")
+        elif tag == "em":
+            if self.code and self.part < 2:
+                self.answers[self.part] = self.em_text
+            self.em = False
+            if not self.code:
+                self.out.append("**")
+        elif tag == "a":
+            self.out.append(f"]({self.hrefs.pop()})")
+
+    def handle_data(self, data):
+        if not self.article:
+            return
+        if self.pre is not None:
+            self.pre += data
+            return
+        if self.em:
+            self.em_text += data
+        self.out.append(data if self.code else data.replace("\n", " ") if data.strip() else "")
+
+    def markdown(self, url):
+        text = re.sub(r"\n{3,}", "\n\n", "".join(self.out)).strip()
+        return f"<{url}>\n\n{text}\n"
+
+
+def session():
+    token = os.environ.get("AOC_SESSION")
+    if not token and (ROOT / ".session").exists():
+        token = (ROOT / ".session").read_text()
+    return (token or "").strip().removeprefix("session=")
+
+
+last_request = 0.0
+
+
+def get(path):
+    global last_request
+    time.sleep(max(0, last_request + DELAY - time.time()))
+    request = urllib.request.Request(SITE + path, headers={"User-Agent": "aoc-cli (personal use)"})
+    if session():
+        # "unredirected": never forwarded if the site redirects somewhere else
+        request.add_unredirected_header("Cookie", f"session={session()}")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read().decode()
+    finally:
+        last_request = time.time()
+
+
+def puzzle_dir(year, day):
+    return PUZZLES / str(year) / f"{day:02d}"
+
+
+def published_days(year):
+    return sorted({int(d) for d in re.findall(rf'href="/{year}/day/(\d+)"', get(f"/{year}"))})
+
+
+def fetch_day(year, day, refresh=False):
+    target, url = puzzle_dir(year, day), f"/{year}/day/{day}"
+    page = CACHE / f"{year}-{day:02d}.html"
+    if refresh or not page.exists():
+        html = get(url)
+        if "<article" not in html:
+            sys.exit(f"{year} day {day}: no puzzle text in the response")
+        CACHE.mkdir(exist_ok=True)
+        page.write_text(html)
+    target.mkdir(parents=True, exist_ok=True)
+
+    parser = PuzzleParser()
+    parser.feed(page.read_text())
+    (target / "puzzle.md").write_text(parser.markdown(SITE + url))
+
+    # Best guesses, only written once so manual corrections survive.
+    example, expected = target / "example.txt", target / "example.expected"
+    if parser.examples and not example.exists():
+        example.write_text(parser.examples[0])
+    if not expected.exists():
+        expected.write_text("".join(f"{a or '?'}\n" for a in parser.answers))
+    elif parser.answers[1]:
+        lines = (expected.read_text().splitlines() + ["?", "?"])[:2]
+        if lines[1] == "?":
+            expected.write_text(f"{lines[0]}\n{parser.answers[1]}\n")
+
+    if session() and not (target / "input.txt").exists():
+        (target / "input.txt").write_text(get(url + "/input"))
+    print(f"{year} day {day:02d}: {target.relative_to(ROOT)}"
+          + ("" if (target / "input.txt").exists() else "  (no input)"))
+
+
+def cmd_fetch(args):
+    refresh = "--refresh" in args
+    args = [a for a in args if a != "--refresh"]
+    first, last = (args[0].split("-") * 2)[:2]
+    for year in range(int(first), int(last) + 1):
+        for day in [int(args[1])] if len(args) > 1 else published_days(year):
+            fetch_day(year, day, refresh)
+
+
+# --- solutions -------------------------------------------------------------
+
+def find_solution(year, day, part):
+    """Return (file, leading args) for solution.* or part1.* / part2.*"""
+    folder = ROOT / str(year) / f"day{day:02d}"
+    for stem, args in (("solution", [str(part)]), (f"part{part}", []), (f"Part{part}", [])):
+        for file in sorted(folder.glob(f"{stem}.*")):
+            if file.suffix[1:] in RUNNERS:
+                return file, args
+    return None, []
+
+
+def execute(year, day, part, input_file):
+    file, args = find_solution(year, day, part)
+    if not file:
+        return None, "no solution"
+    if not input_file.exists():
+        return None, f"missing {input_file.relative_to(ROOT)}"
+    command = RUNNERS[file.suffix[1:]](file)
+    if not shutil.which(command[0]):
+        return None, f"{command[0]} is not installed (see README)"
+    start = time.time()
+    result = subprocess.run(command + args + [str(input_file)],
+                            cwd=file.parent, stdout=subprocess.PIPE, text=True)
+    took = f"{time.time() - start:.2f}s"
+    if result.returncode:
+        return None, f"exit code {result.returncode}"
+    return result.stdout.strip(), took
+
+
+def parts(args):
+    return [int(args[2])] if len(args) > 2 else [1, 2]
+
+
+def cmd_run(args):
+    year, day, failed = int(args[0]), int(args[1]), False
+    for part in parts(args):
+        answer, note = execute(year, day, part, puzzle_dir(year, day) / "input.txt")
+        failed |= answer is None
+        print(f"part {part}: {'-' if answer is None else answer}  ({note})")
+    return failed
+
+
+def cmd_test(args):
+    year, day, failed = int(args[0]), int(args[1]), False
+    folder = puzzle_dir(year, day)
+    if not (folder / "example.expected").exists():
+        sys.exit(f"missing {folder.relative_to(ROOT)}/example.expected; run ./aoc fetch {year} {day}")
+    expected = ((folder / "example.expected").read_text().splitlines() + ["?", "?"])[:2]
+    for part in parts(args):
+        # Some days use a different example for part 2: put it in example2.txt
+        example = folder / f"example{part}.txt"
+        if not example.exists():
+            example = folder / "example.txt"
+        answer, note = execute(year, day, part, example)
+        want = expected[part - 1]
+        if answer is None:
+            print(f"part {part}: ERROR  ({note})")
+            failed = True
+        elif want == "?":
+            print(f"part {part}: {answer}  (no expected answer in example.expected)")
+        elif answer == want:
+            print(f"part {part}: PASS  {answer}  ({note})")
+        else:
+            print(f"part {part}: FAIL  expected {want}, got {answer}")
+            failed = True
+    return failed
+
+
+def cmd_new(args):
+    year, day, language = int(args[0]), int(args[1]), args[2] if len(args) > 2 else "clj"
+    template = ROOT / "templates" / f"solution.{language}"
+    if not template.exists():
+        sys.exit(f"no template: create {template.relative_to(ROOT)}")
+    target = ROOT / str(year) / f"day{day:02d}" / template.name
+    if target.exists():
+        sys.exit(f"{target.relative_to(ROOT)} already exists")
+    fetch_day(year, day)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(template, target)
+    folder = puzzle_dir(year, day).relative_to(ROOT)
+    print(f"solve:  {target.relative_to(ROOT)}\nread:   {folder}/puzzle.md")
+    print(f"check:  {folder}/example.txt and example.expected are guesses from the text")
+
+
+def cmd_status(_):
+    years = {p.name for base in (ROOT, PUZZLES) if base.exists()
+             for p in base.iterdir() if re.fullmatch(r"\d{4}", p.name)}
+    for year in sorted(years):
+        cells = []
+        known = [int(p.name) for p in (PUZZLES / year).glob("[0-9][0-9]")]
+        solved = [int(p.name[3:]) for p in (ROOT / year).glob("day[0-9][0-9]")]
+        for day in range(1, max(known + solved, default=0) + 1):
+            file = find_solution(year, day, 1)[0] or find_solution(year, day, 2)[0]
+            cells.append(file.suffix[1:] if file else ".")
+        print(year, " ".join(f"{c:>3}" for c in cells))
+
+
+COMMANDS = {"fetch": (cmd_fetch, 1), "new": (cmd_new, 2), "run": (cmd_run, 2),
+            "test": (cmd_test, 2), "status": (cmd_status, 0)}
+
+
+def main():
+    name, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+    if name not in COMMANDS or len(args) < COMMANDS[name][1]:
+        sys.exit(__doc__.strip())
+    try:
+        sys.exit(1 if COMMANDS[name][0](args) else 0)
+    except urllib.error.HTTPError as error:
+        hint = " (is your session cookie still valid?)" if error.code in (400, 500) else ""
+        sys.exit(f"{error.url}: HTTP {error.code}{hint}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,2 +1,12 @@
+# Puzzle text, examples and inputs belong to adventofcode.com: keep them local.
+# https://adventofcode.com/about ("Can I copy/redistribute part of Advent of Code?")
+puzzles/
+.cache/
+.session
+
 __pycache__
 *.txt
+.ghc.environment.*
+.cpcache/
+.lsp/
+.clj-kondo/
