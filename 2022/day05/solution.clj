@@ -1,7 +1,6 @@
-(ns ch05)
-(require '[clojure.string :as string])
-
-(load-file "utils.clj")
+(ns solution
+  (:require [clojure.string :as string]
+            [aoc.utils :refer [process-file file-name-from-args str-transpose]]))
 
 (def crate-mover-ordering
   {:crate-mover-9000 reverse
@@ -95,5 +94,5 @@
         part (Integer/parseInt part-arg)
         file-name (file-name-from-args
                     (drop 1 args)
-                    :default "input/ch05.txt")]
+                    :default "../../puzzles/2022/05/input.txt")]
     (println (find-answer part file-name))))

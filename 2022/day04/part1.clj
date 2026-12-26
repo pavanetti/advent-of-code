@@ -1,7 +1,6 @@
-(ns ch04_1)
-(require '[clojure.string :as string])
-
-(load-file "utils.clj")
+(ns part1
+  (:require [clojure.string :as string]
+            [aoc.utils :refer [process-file file-name-from-args int-from-string]]))
 
 (defn range-contains?
   [[lower-a upper-a]
@@ -44,7 +43,7 @@
   [predicate args]
   (count-from-file-by predicate
     (file-name-from-args args
-      :default "input/ch04_1.txt")))
+      :default "../../puzzles/2022/04/input.txt")))
 
 (defn -main
   [& args]

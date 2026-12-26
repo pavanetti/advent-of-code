@@ -1,4 +1,4 @@
-(ns ch07
+(ns solution
   (:import [java.io BufferedReader FileReader])
   (:require [clojure.string :as s]
             [clojure.zip :as z]))
@@ -6,7 +6,7 @@
 (defrecord File [name size])
 (defrecord Dir [name nodes])
 
-(defmulti fs-size class)
+(defmulti fs-size type)
 (defmethod fs-size File [this] (:size this))
 (defmethod fs-size Dir
   [this]
@@ -15,7 +15,7 @@
     (reduce + (map fs-size (:nodes this)))))
 
 (defmulti fs-represent
-  (fn [obj level] (class obj)))
+  (fn [obj level] (type obj)))
 
 (defmethod fs-represent File [this level]
   (let [spacing (apply str (repeat (* 2 level) \space))]
@@ -98,7 +98,7 @@
   [fs input]
   (case (:output input)
     :dir (z/append-child fs (Dir. (:name input) nil))
-    :file (z/append-child fs (File. (:name input) (:size input)))))
+    :file (z/append-child fs (->File (:name input) (:size input)))))
 
 (defn process-terminal-line
   [fs input]
@@ -154,8 +154,9 @@
 
 (defn -main
   [& args]
-  (let [part (-> args first (or "1") Integer/parseInt)]
-    (println (find-answer part "input/ch07.txt"))))
+  (let [part (-> args first (or "1") Integer/parseInt)
+        file-name (or (second args) "../../puzzles/2022/07/input.txt")]
+    (println (find-answer part file-name))))
 ;; (->
 ;;   (new-file-system)
 ;;   (z/append-child (Dir. "a" nil))

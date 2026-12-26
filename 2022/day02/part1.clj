@@ -1,7 +1,6 @@
-(ns ch02_1)
-(require '[clojure.string :as string])
-
-(load-file "utils.clj")
+(ns part1
+  (:require [clojure.string :as string]
+            [aoc.utils :refer [process-file file-name-from-args]]))
 
 (def opponent-play {"A" :rock, "B" :paper, "C" :scissors})
 (def your-play     {"X" :rock, "Y" :paper, "Z" :scissors})
@@ -43,7 +42,7 @@
   (game-score
     (game-from-file line-parser
       (file-name-from-args args
-        :default "input/ch02_1.txt"))))
+        :default "../../puzzles/2022/02/input.txt"))))
 
 (defn -main
   [& args]

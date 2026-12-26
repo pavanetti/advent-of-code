@@ -1,9 +1,7 @@
-(ns ch02_2)
-(require '[clojure.set :as set])
-(require '[clojure.string :as string])
-
-(load-file "ch02_1.clj")
-(use '[ch02_1 :only (wins-from opponent-play exec-game)])
+(ns part2
+  (:require [clojure.set :as set]
+            [clojure.string :as string]
+            [part1 :refer [wins-from opponent-play exec-game]]))
 
 (def lost-to (set/map-invert wins-from))
 (def your-play {"X" :lost, "Y" :draw, "Z" :won})

@@ -1,4 +1,4 @@
-module Ch01_1 where
+module Part1 where
 
 import System.Environment
 
@@ -15,7 +15,7 @@ splitOnBlankLine ss = collect ss [] []
         collect [] chunk acc = (chunk:acc)
 
 filenameFromArgsOrDefault :: [String] -> String
-filenameFromArgsOrDefault [] = "ch01_1.txt"
+filenameFromArgsOrDefault [] = "../../puzzles/2022/01/input.txt"
 filenameFromArgsOrDefault xs = (xs !! 0)
 
 readElvesCaloriesFile :: IO String

@@ -1,5 +1,5 @@
-(ns ch06)
-(load-file "utils.clj")
+(ns solution
+  (:require [aoc.utils :refer [process-file file-name-from-args]]))
 
 (defn some-repeated?
   [window]
@@ -36,5 +36,5 @@
         part (Integer/parseInt part-arg)
         file-name (file-name-from-args
                     (drop 1 args)
-                    :default "input/ch06.txt")]
+                    :default "../../puzzles/2022/06/input.txt")]
     (println (find-answer part file-name))))

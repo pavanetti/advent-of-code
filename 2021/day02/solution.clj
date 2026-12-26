@@ -1,4 +1,4 @@
-(ns ch02
+(ns solution
   (:import [java.io BufferedReader FileReader])
   (:require [clojure.string :as string]))
 
@@ -66,6 +66,6 @@
 (defn -main
   [& args]
   (let [part (Integer/parseInt (or (first args) "1"))
-        file-name (or (second args) "ch02.txt")]
+        file-name (or (second args) "../../puzzles/2021/02/input.txt")]
     (println
       (find-answer part file-name))))

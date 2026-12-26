@@ -1,7 +1,6 @@
-(ns ch03_1)
-(require '[clojure.set :as set])
-
-(load-file "utils.clj")
+(ns part1
+  (:require [clojure.set :as set]
+            [aoc.utils :refer [process-file file-name-from-args]]))
 
 (defn repeated-items
   [fst-seq snd-seq]
@@ -45,7 +44,7 @@
   (priority-sum-of-wrong-items
     (rucksacks-from-file
       (file-name-from-args args
-        :default "input/ch03_1.txt"))))
+        :default "../../puzzles/2022/03/input.txt"))))
 
 (defn -main
   [& args]

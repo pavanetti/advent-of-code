@@ -1,3 +1,7 @@
+import sys
+
+DEFAULT_INPUT = "../../puzzles/2021/01/input.txt"
+
 def solve(file):
     with open(file) as reading_file:
         count, previous = 0, None
@@ -8,4 +12,4 @@ def solve(file):
         print(count)
 
 if __name__ == "__main__":
-    solve("ch01_1.txt")
+    solve(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_INPUT)

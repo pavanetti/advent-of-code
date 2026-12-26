@@ -1,7 +1,7 @@
-(ns ch03_2)
-(require '[clojure.set :as set])
-(load-file "ch03_1.clj")
-(use '[ch03_1 :exclude (find-answer -main)])
+(ns part2
+  (:require [clojure.set :as set]
+            [aoc.utils :refer [file-name-from-args]]
+            [part1 :refer [item-priority rucksacks-from-file]]))
 
 (defn group-badge
   [group-sacks]
@@ -25,7 +25,7 @@
   (priority-sum-of-groups-badges
     (rucksacks-from-file
       (file-name-from-args args
-        :default "input/ch03_1.txt"))))
+        :default "../../puzzles/2022/03/input.txt"))))
 
 (defn -main
   [& args]

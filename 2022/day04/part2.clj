@@ -1,6 +1,5 @@
-(ns ch04_2)
-(load-file "ch04_1.clj")
-(use '[ch04_1 :exclude (-main)])
+(ns part2
+  (:require [part1 :refer [find-answer]]))
 
 (defn overlaps?
   [[lower-a upper-a]
