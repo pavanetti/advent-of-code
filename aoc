@@ -57,7 +57,7 @@ class PuzzleParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.out, self.pre, self.hrefs = [], None, []
         self.article = self.code = False
-        self.examples = []        # text of every <pre> block
+        self.examples = []        # (introduced as an example?, text) of every <pre>
         self.answers = [None, None]  # last <code><em>..</em></code> of each part
         self.part = -1
         self.em, self.em_text = False, ""
@@ -98,7 +98,8 @@ class PuzzleParser(HTMLParser):
         if tag == "article":
             self.article = False
         elif tag == "pre":
-            self.examples.append(self.pre)
+            intro = "".join(self.out).rstrip().rsplit("\n", 1)[-1].lower()
+            self.examples.append(("example" in intro or "suppose" in intro, self.pre))
             self.out.append(f"\n```\n{self.pre.rstrip(chr(10))}\n```\n")
             self.pre = None
         elif self.pre is not None:
@@ -182,7 +183,8 @@ def fetch_day(year, day, refresh=False):
     # Best guesses, only written once so manual corrections survive.
     example, expected = target / "example.txt", target / "example.expected"
     if parser.examples and not example.exists():
-        example.write_text(parser.examples[0])
+        # max() keeps the first of equals: first introduced one, else first block
+        example.write_text(max(parser.examples, key=lambda e: e[0])[1])
     if not expected.exists():
         expected.write_text("".join(f"{a or '?'}\n" for a in parser.answers))
     elif parser.answers[1]:
