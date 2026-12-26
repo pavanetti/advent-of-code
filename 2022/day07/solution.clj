@@ -149,7 +149,7 @@
   [part file-name]
   (let [fs (process-input-file file-name)]
     (case part
-      1 (reduce + (filter-dir-sizes fs #(< % 100000)))
+      1 (reduce + (filter-dir-sizes fs #(<= % 100000)))
       2 (smallest-dir-to-free-up-space fs))))
 
 (defn -main
